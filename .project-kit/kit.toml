@@ -1,0 +1,6 @@
+mode = "own"
+lang = "js"
+code = ["src"]
+test_dirs = []
+tests = "npm test --silent"
+folders = ["src", "tests"]

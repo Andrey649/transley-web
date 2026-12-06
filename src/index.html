@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://api.openai.com; media-src 'self' blob: mediastream:; img-src 'self' data:">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Transley Duo">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0C0C12">
+  <title>Transley Duo</title>
+  <link rel="stylesheet" href="ui/style.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <main class="app">
+    <header class="bar">
+      <h1>Transley Duo</h1>
+      <span id="status" class="status" role="status"></span>
+      <button id="open-settings" class="icon" aria-label="Настройки" title="Настройки">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5ZM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7Z" transform="translate(-1 0)"/></svg>
+      </button>
+    </header>
+
+    <section class="langs" aria-label="Языки сторон">
+      <select id="lang-L" aria-label="Язык левой стороны"></select>
+      <span class="arrows" aria-hidden="true">⇄</span>
+      <select id="lang-R" aria-label="Язык правой стороны"></select>
+    </section>
+
+    <section id="caption" class="caption" aria-live="polite">
+      <p id="caption-text" class="caption-text"></p>
+      <p id="caption-hint" class="caption-hint">Здесь появится перевод</p>
+    </section>
+
+    <section class="controls">
+      <div class="side">
+        <button id="press-L" class="circle"><span class="label"></span></button>
+        <span id="ear-L" class="ear"></span>
+      </div>
+      <div class="side">
+        <button id="press-R" class="circle"><span class="label"></span></button>
+        <span id="ear-R" class="ear"></span>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="settings" class="sheet">
+    <form method="dialog" class="sheet-head">
+      <h2>Настройки</h2>
+      <button class="icon" aria-label="Закрыть">✕</button>
+    </form>
+
+    <section class="card">
+      <h3>Ключ OpenAI</h3>
+      <p class="muted">Хранится только в этом браузере на этом телефоне.</p>
+      <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…">
+      <div class="row">
+        <button id="key-save" class="primary">Сохранить</button>
+        <button id="key-forget">Удалить</button>
+      </div>
+      <p id="key-state" class="state"></p>
+    </section>
+
+    <section class="card">
+      <h3>Наушники</h3>
+      <p class="muted">Каждый берёт по одному наушнику и слышит перевод на свой язык.</p>
+      <p id="ears-text"></p>
+      <div class="row">
+        <button id="ears-swap">Поменять уши</button>
+        <button id="ears-check" class="primary">Проверить</button>
+      </div>
+      <p id="ears-state" class="state"></p>
+    </section>
+
+    <section class="card">
+      <h3>Журнал</h3>
+      <p class="muted">Если что-то не работает — скопируйте и пришлите. Ключа в журнале нет.</p>
+      <button id="report-copy">Скопировать журнал</button>
+      <pre id="report"></pre>
+    </section>
+  </dialog>
+</body>
+</html>

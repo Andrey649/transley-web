@@ -1,0 +1,5 @@
+# Карта частей transley-web: «часть: к кому может обращаться». Меняет только владелец.
+src/core: 
+src/audio: src/core
+src/translate: src/core, src/audio
+src/ui: src/core, src/audio, src/translate
