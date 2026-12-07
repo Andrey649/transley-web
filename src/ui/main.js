@@ -196,6 +196,12 @@ meetingView.mount({
     render();
   },
   openSettings: () => $("open-settings").click(),
+  show() {
+    mode = "meeting";
+    report.note("режим: meeting (восстановлена прошлая запись)");
+    render();
+    showIdleStatus();
+  },
 });
 
 render();

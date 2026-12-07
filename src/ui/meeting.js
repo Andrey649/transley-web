@@ -5,37 +5,41 @@ import * as report from "../core/report.js";
 import * as keys from "../core/keystore.js";
 import * as meeting from "../core/meeting.js";
 import * as recorder from "../audio/recorder.js";
+import * as store from "../core/meetingstore.js";
 import { transcribe } from "../translate/transcribe.js";
+import { createFlow } from "../core/meetingflow.js";
 import { holdScreen } from "./wake.js";
 
 const $ = (id) => document.getElementById(id);
 
 let hooks = null;
-let current = null; // стенограмма последней записи
-let saved = true;
-let rec = null; // идущая запись
-let stopping = false;
 let ticker = null;
-const blobs = new Map(); // звук кусков, которые не расшифровались, — для повтора
+const flow = createFlow({ store, recorder, transcribe, readKey: keys.read, onChange: () => render() });
 
-/** @param {{langs: () => string[], status: (t: string, k?: string) => void, busy: (on: boolean) => void, openSettings: () => void}} h */
-export function mount(h) {
+/** @param {{langs: () => string[], status: (t: string, k?: string) => void, busy: (on: boolean) => void,
+ *           openSettings: () => void, show: () => void}} h */
+export async function mount(h) {
   hooks = h;
-  $("rec").onclick = () => (rec ? stop() : begin());
+  $("rec").onclick = () => (flow.recording() ? stop() : begin());
   $("meeting-save").onclick = save;
   $("meeting-retry").onclick = retryFailed;
   window.addEventListener("beforeunload", (e) => {
-    if (rec || (current && !saved)) e.preventDefault();
+    const m = flow.current();
+    if (flow.recording() || (m && !m.saved)) e.preventDefault();
   });
+  render();
+  if (await flow.restore()) hooks.show();
   render();
 }
 
 export function showStatus() {
-  if (rec) {
-    const c = meeting.counts(current);
+  const m = flow.current();
+  if (flow.warning()) hooks.status(flow.warning(), "bad");
+  else if (flow.recording()) {
+    const c = meeting.counts(m);
     hooks.status(`Идёт запись · расшифровано ${c.done} из ${c.total}`, "ok");
-  } else if (current) {
-    const c = meeting.counts(current);
+  } else if (m) {
+    const c = meeting.counts(m);
     const tail = c.pending ? `, ещё ${c.pending} в работе` : c.failed ? `, не вышло: ${c.failed}` : "";
     hooks.status(`Расшифровано ${c.done} из ${c.total}${tail}`, c.failed ? "bad" : "ok");
   } else if (keys.read()) hooks.status("Готово к записи", "ok");
@@ -43,27 +47,22 @@ export function showStatus() {
 }
 
 async function begin() {
-  const key = keys.read();
-  if (!key) {
+  if (!keys.read()) {
     hooks.status("Нет ключа — откройте настройки", "bad");
     hooks.openSettings();
     return;
   }
-  if (current && !saved && !confirm("Прошлая запись не сохранена. Начать новую? Старый текст пропадёт.")) return;
-  const m = meeting.create(new Date(), hooks.langs());
-  current = m;
-  saved = false;
-  blobs.clear();
+  const m = flow.current();
+  if (m && !m.saved && !confirm("Прошлая запись не сохранена. Начать новую? Старый текст пропадёт.")) return;
   $("rec").disabled = true;
   hooks.busy(true);
   try {
-    rec = await recorder.start({
-      onChunk: (c) => piece(key, m, c),
-      onProblem: (text) => stop().then(() => hooks.status(text, "bad")),
+    await flow.begin(hooks.langs(), (text) => {
+      finish();
+      hooks.status(text, "bad");
     });
   } catch (err) {
     report.failure("запись: старт", err);
-    current = null;
     hooks.busy(false);
     render();
     hooks.status(`Запись не началась: ${err.message}`, "bad");
@@ -75,57 +74,26 @@ async function begin() {
 }
 
 async function stop() {
-  if (!rec || stopping) return;
-  stopping = true;
+  await flow.stop();
+  finish();
+}
+
+/** Запись кончилась — по кнопке или потому что пропал микрофон. */
+function finish() {
   clearInterval(ticker);
-  try {
-    await rec.stop();
-  } catch (err) {
-    report.failure("запись: остановка", err);
-  }
-  rec = null;
-  stopping = false;
   holdScreen(false);
   hooks.busy(false);
-  render();
-}
-
-function fileOf(c) {
-  return `kusok-${c.seq}.${recorder.extension(c.blob.type)}`;
-}
-
-async function piece(key, m, c) {
-  meeting.add(m, c);
-  render();
-  await decode(key, m, c);
-}
-
-async function decode(key, m, c) {
-  try {
-    meeting.done(m, c.seq, await transcribe(key, c.blob, fileOf(c), m.langs));
-    blobs.delete(c.seq);
-  } catch (err) {
-    report.failure(`расшифровка куска ${c.seq}`, err);
-    meeting.failed(m, c.seq);
-    blobs.set(c.seq, c);
-  }
-  if (m === current) render();
 }
 
 function retryFailed() {
-  const key = keys.read();
-  if (!key) return hooks.openSettings();
-  const m = current;
-  for (const c of blobs.values()) {
-    meeting.retrying(m, c.seq);
-    decode(key, m, c);
-  }
-  render();
+  if (!keys.read()) return hooks.openSettings();
+  flow.retryFailed();
 }
 
 async function save() {
-  const name = meeting.fileName(current);
-  const file = new File([meeting.toText(current)], name, { type: "text/plain" });
+  const m = flow.current();
+  const name = meeting.fileName(m);
+  const file = new File([meeting.toText(m)], name, { type: "text/plain" });
   try {
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file], title: name });
@@ -136,7 +104,7 @@ async function save() {
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     }
-    saved = true;
+    flow.markSaved();
     report.note(`стенограмма: сохранена ${name}`);
     hooks.status("Сохранено", "ok");
   } catch (err) {
@@ -150,26 +118,38 @@ async function save() {
 }
 
 function renderTime() {
-  $("rec-time").textContent = rec
-    ? `идёт запись ${meeting.clock(rec.elapsedMs())}`
-    : current && current.pieces.length
-      ? `записано ${meeting.clock(Math.max(...current.pieces.map((p) => p.endMs)))}`
+  const m = flow.current();
+  $("rec-time").textContent = flow.recording()
+    ? `идёт запись ${meeting.clock(flow.elapsedMs())}`
+    : m && m.pieces.length
+      ? `записано ${meeting.clock(Math.max(...m.pieces.map((p) => p.endMs)))}`
       : "нажмите и положите телефон";
+}
+
+function line(className, text) {
+  const p = document.createElement("p");
+  p.className = className;
+  p.textContent = text;
+  return p;
 }
 
 function renderText() {
   const box = $("meeting-text");
+  const m = flow.current();
   box.replaceChildren();
-  if (!current || !current.pieces.length) {
-    const hint = document.createElement("p");
-    hint.className = "caption-hint";
-    hint.textContent = rec
-      ? "Текст появляется кусками, примерно раз в минуту."
-      : "Здесь появится текст встречи.";
-    box.append(hint);
+  if (!m || !m.pieces.length) {
+    box.append(
+      line(
+        "caption-hint",
+        flow.recording() ? "Текст появляется кусками, примерно раз в минуту." : "Здесь появится текст встречи.",
+      ),
+    );
     return;
   }
-  for (const p of meeting.ordered(current)) {
+  if (m.interrupted) {
+    box.append(line("caption-hint", "Запись оборвалась: страница закрылась. Сохранённое — ниже, конец (до 1,5 мин) потерян."));
+  }
+  for (const p of meeting.ordered(m)) {
     const row = document.createElement("p");
     row.className = `piece ${p.status}`;
     const when = document.createElement("span");
@@ -181,19 +161,21 @@ function renderText() {
     row.append(when, body);
     box.append(row);
   }
-  if (rec) box.scrollTop = box.scrollHeight;
+  if (flow.recording()) box.scrollTop = box.scrollHeight;
 }
 
 function render() {
+  if (!hooks) return;
+  const on = flow.recording();
   const btn = $("rec");
-  btn.disabled = stopping;
-  btn.classList.toggle("stop", rec !== null);
-  btn.classList.toggle("pulse", rec !== null);
-  btn.querySelector(".label").textContent = rec ? "" : "REC";
-  btn.setAttribute("aria-label", rec ? "Остановить запись" : "Начать запись встречи");
-  const has = current !== null && current.pieces.length > 0;
-  $("meeting-save").disabled = rec !== null || !has;
-  $("meeting-retry").hidden = rec !== null || blobs.size === 0;
+  btn.disabled = flow.stopping();
+  btn.classList.toggle("stop", on);
+  btn.classList.toggle("pulse", on);
+  btn.querySelector(".label").textContent = on ? "" : "REC";
+  btn.setAttribute("aria-label", on ? "Остановить запись" : "Начать запись встречи");
+  const m = flow.current();
+  $("meeting-save").disabled = on || !m || !m.pieces.length;
+  $("meeting-retry").hidden = !flow.canRetry();
   renderTime();
   renderText();
   showStatus();

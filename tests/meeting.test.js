@@ -42,3 +42,23 @@ test("в шапке дата, языки без повторов; имя фай�
 test("неизвестный кусок — ошибка, а не тихий пропуск", () => {
   assert.throws(() => meeting.done(sample(), 9, "x"), /кусок 9/);
 });
+
+test("стенограмма переживает сохранение и чтение обратно; оборванная запись помечена", () => {
+  const m = sample();
+  meeting.done(m, 0, "Первый");
+  const back = meeting.fromRecord(JSON.parse(JSON.stringify(meeting.toRecord(m))));
+  assert.equal(back.startedAt.getTime(), m.startedAt.getTime());
+  assert.deepEqual(back.langs, ["ru", "de"]);
+  assert.equal(back.interrupted, true); // сохранили посреди записи — значит, страница закрылась
+  assert.equal(back.recording, false);
+  assert.match(meeting.toText(back), /Запись оборвалась/);
+  assert.deepEqual(meeting.unfinished(back), [1, 2]);
+});
+
+test("остановленная запись при чтении обратно не считается оборванной", () => {
+  const m = sample();
+  meeting.stopped(m);
+  const back = meeting.fromRecord(meeting.toRecord(m));
+  assert.equal(back.interrupted, false);
+  assert.doesNotMatch(meeting.toText(back), /оборвалась/);
+});

@@ -5,8 +5,40 @@ import { nameOf } from "./languages.js";
 
 const pad = (n) => String(n).padStart(2, "0");
 
+// recording — запись идёт; saved — текст отдан владельцу; interrupted — страница закрылась посреди записи.
 export function create(startedAt, langs) {
-  return { startedAt, langs: [...new Set(langs)], pieces: [] };
+  return { startedAt, langs: [...new Set(langs)], pieces: [], recording: true, saved: false, interrupted: false };
+}
+
+export function stopped(m) {
+  m.recording = false;
+}
+
+export function markSaved(m) {
+  m.saved = true;
+}
+
+/** Для памяти телефона: только простые значения. */
+export function toRecord(m) {
+  return { ...m, startedAt: m.startedAt.toISOString(), pieces: m.pieces.map((p) => ({ ...p })) };
+}
+
+/** Обратно из памяти телефона. Запись, сохранённая «идущей», — оборвалась вместе со страницей. */
+export function fromRecord(r) {
+  return {
+    ...r,
+    startedAt: new Date(r.startedAt),
+    pieces: r.pieces.map((p) => ({ ...p })),
+    recording: false,
+    interrupted: r.interrupted || r.recording,
+  };
+}
+
+/** Куски, которые ещё не расшифрованы (ждут или не вышли), по порядку. */
+export function unfinished(m) {
+  return ordered(m)
+    .filter((p) => p.status !== "done")
+    .map((p) => p.seq);
 }
 
 /** @param {{seq: number, startMs: number, endMs: number, cut: string}} p */
@@ -63,6 +95,7 @@ export function toText(m) {
     `# Запись встречи — ${stamp(m.startedAt, " ")}`,
     `Языки: ${m.langs.map(nameOf).join(", ")}`,
     `Кусков: ${c.total}, расшифровано: ${c.done}${c.failed ? `, не расшифровано: ${c.failed}` : ""}`,
+    ...(m.interrupted ? ["Запись оборвалась: страница закрылась, последние до полутора минут не сохранились."] : []),
     "",
   ];
   const body = ordered(m).map((p) => {
