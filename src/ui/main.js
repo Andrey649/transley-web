@@ -7,29 +7,19 @@ import * as turns from "../core/turn.js";
 import { LANGS, nameOf } from "../core/languages.js";
 import * as ears from "../audio/ears.js";
 import * as session from "../translate/session.js";
+import * as meetingView from "./meeting.js";
+import { holdScreen } from "./wake.js";
 
 const $ = (id) => document.getElementById(id);
 
 let layout = layouts.load();
 let turn = turns.IDLE;
-let wake = null;
+let mode = "translate";
+let meetingBusy = false;
 
 function setState(el, text, kind) {
   el.textContent = text;
   el.className = `${el.classList[0] || "state"} ${kind || ""}`.trim();
-}
-
-// --- экран заставки не гаснет, пока идёт перевод ---
-async function holdScreen(on) {
-  try {
-    if (on && "wakeLock" in navigator) wake = await navigator.wakeLock.request("screen");
-    if (!on && wake) {
-      await wake.release();
-      wake = null;
-    }
-  } catch (err) {
-    report.failure("экран: удержание", err);
-  }
 }
 
 // --- отрисовка ---
@@ -52,10 +42,16 @@ function render() {
     $(`ear-${side}`).textContent = `слышит: ${ears.earName(layout[side].ear)} ухо`;
     const select = $(`lang-${side}`);
     select.value = layout[side].lang;
-    select.disabled = turn.active !== null;
+    select.disabled = turn.active !== null || meetingBusy;
   }
+  const busy = turn.active !== null || meetingBusy;
   $("caption").classList.toggle("active", turn.active !== null);
-  $("open-settings").disabled = turn.active !== null;
+  $("open-settings").disabled = busy;
+  for (const m of ["translate", "meeting"]) {
+    $(`mode-${m}`).setAttribute("aria-pressed", String(mode === m));
+    $(`mode-${m}`).disabled = busy;
+    $(`view-${m}`).hidden = mode !== m;
+  }
   $("ears-text").textContent =
     `${nameOf(layout.L.lang)} — ${ears.earName(layout.L.ear)} ухо, ${nameOf(layout.R.lang)} — ${ears.earName(layout.R.ear)} ухо.`;
 }
@@ -65,7 +61,8 @@ function status(text, kind) {
 }
 
 function showIdleStatus() {
-  if (keys.read()) status("Готово", "ok");
+  if (mode === "meeting") meetingView.showStatus();
+  else if (keys.read()) status("Готово", "ok");
   else status("Нет ключа — откройте настройки", "bad");
 }
 
@@ -180,6 +177,26 @@ $("report-copy").onclick = async () => {
     $("report-copy").textContent = "Не скопировалось — выделите текст вручную";
   }
 };
+
+// --- режимы ---
+for (const m of ["translate", "meeting"]) {
+  $(`mode-${m}`).onclick = () => {
+    mode = m;
+    report.note(`режим: ${m}`);
+    render();
+    showIdleStatus();
+  };
+}
+
+meetingView.mount({
+  langs: () => [layout.L.lang, layout.R.lang],
+  status,
+  busy(on) {
+    meetingBusy = on;
+    render();
+  },
+  openSettings: () => $("open-settings").click(),
+});
 
 render();
 showIdleStatus();

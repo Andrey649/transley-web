@@ -23,12 +23,18 @@
       </button>
     </header>
 
+    <nav class="modes" aria-label="Режим">
+      <button id="mode-translate" aria-pressed="true">Перевод</button>
+      <button id="mode-meeting" aria-pressed="false">Запись встречи</button>
+    </nav>
+
     <section class="langs" aria-label="Языки сторон">
       <select id="lang-L" aria-label="Язык левой стороны"></select>
       <span class="arrows" aria-hidden="true">⇄</span>
       <select id="lang-R" aria-label="Язык правой стороны"></select>
     </section>
 
+    <div id="view-translate" class="view">
     <section id="caption" class="caption" aria-live="polite">
       <p id="caption-text" class="caption-text"></p>
       <p id="caption-hint" class="caption-hint">Здесь появится перевод</p>
@@ -44,6 +50,21 @@
         <span id="ear-R" class="ear"></span>
       </div>
     </section>
+    </div>
+
+    <div id="view-meeting" class="view" hidden>
+      <section id="meeting-text" class="caption" aria-live="polite"></section>
+      <section class="controls">
+        <div class="side">
+          <button id="rec" class="circle"><span class="label">REC</span></button>
+          <span id="rec-time" class="ear"></span>
+        </div>
+      </section>
+      <div class="row center">
+        <button id="meeting-retry" hidden>Повторить нерасшифрованные</button>
+        <button id="meeting-save" class="primary">Сохранить текст</button>
+      </div>
+    </div>
   </main>
 
   <dialog id="settings" class="sheet">
