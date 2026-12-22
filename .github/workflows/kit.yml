@@ -1,0 +1,32 @@
+# project-kit: полные тесты проекта на GitHub (решение владельца 06.12.2026, AND-694) и уязвимые зависимости (AND-774).
+# Раз в сутки по основной ветке (04:00 UTC — до утреннего монитора) и вручную (Run workflow).
+# Файл ставит kit.py install из утверждённого владельцем черновика; правка агентом — обход стража.
+# Ключей и секретов здесь нет и не будет: тесты, которым они нужны, идут только на Mac.
+name: kit
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch: {}
+concurrency:
+  group: kit
+  cancel-in-progress: true
+jobs:
+  deps:
+    # Уязвимые зависимости (решение владельца 19.12.2026, AND-774): osv-scanner по lock-файлам проекта.
+    # «Известно, ждём» (исправления ещё нет) — .project-kit/osv-known.toml, пишет второй голос пары. Красное — флажок утром.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: osv-scanner
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/osv-scanner" https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          set +e
+          "$RUNNER_TEMP/osv-scanner" scan source -r --config .project-kit/osv-known.toml .
+          rc=$?
+          if [ $rc -eq 128 ]; then echo "файлов зависимостей нет — проверять нечего"; exit 0; fi
+          exit $rc
